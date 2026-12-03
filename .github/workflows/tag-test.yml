@@ -1,0 +1,29 @@
+name: tag-test
+on:
+  workflow_dispatch:
+    inputs:
+      sha: { required: true }
+      tag: { required: true }
+permissions:
+  contents: write
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ inputs.sha }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: a lightweight ref
+        continue-on-error: true
+        run: gh api -i repos/$GITHUB_REPOSITORY/git/refs -f ref=refs/tags/$TAG-ref -f sha=$SHA 2>&1 | grep -E '^HTTP|message|"ref"' || true
+      - name: b release
+        continue-on-error: true
+        run: gh api -i repos/$GITHUB_REPOSITORY/releases -f tag_name=$TAG-rel -f target_commitish=$SHA 2>&1 | grep -E '^HTTP|message|tag_name' || true
+      - name: c annotated
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          gh api -i repos/$GITHUB_REPOSITORY/git/tags -f tag=$TAG-ann -f message=m -f object=$SHA -f type=commit -f 'tagger[name]=bot' -f 'tagger[email]=bot@example.com' > o.txt 2>&1; grep -E '^HTTP|message' o.txt
+          TSHA=$(grep -o '"sha":"[0-9a-f]*"' o.txt | head -1 | cut -d'"' -f4); echo tagobj=$TSHA
+          gh api -i repos/$GITHUB_REPOSITORY/git/refs -f ref=refs/tags/$TAG-ann -f sha=$TSHA 2>&1 | grep -E '^HTTP|message|"ref"'
