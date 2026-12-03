@@ -1,0 +1,13 @@
+name: env-caller
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  by-name:
+    uses: ./.github/workflows/env-called.yml
+    secrets:
+      SPIKE_KEY: ${{ secrets.SPIKE_KEY }}
+  inherit:
+    uses: ./.github/workflows/env-called.yml
+    secrets: inherit

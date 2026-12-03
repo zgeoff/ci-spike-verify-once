@@ -1,0 +1,14 @@
+name: env-called
+on:
+  workflow_call:
+    secrets:
+      SPIKE_KEY: { required: false }
+jobs:
+  called:
+    runs-on: ubuntu-latest
+    environment: audit-fix-spike
+    steps:
+      - name: Report the secret's length, never its value
+        env:
+          KEY: ${{ secrets.SPIKE_KEY }}
+        run: echo "passed-by-name length=${#KEY}"
