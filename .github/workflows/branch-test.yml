@@ -1,0 +1,33 @@
+name: branch-test
+on:
+  workflow_dispatch:
+    inputs:
+      branch: { required: true }
+      old: { required: true }
+permissions:
+  contents: write
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ inputs.branch }}
+      OLD: ${{ inputs.old }}
+    steps:
+      - name: a commit on main's tip, and a force-update of a branch that sits before a workflow change
+        continue-on-error: true
+        run: |
+          MAIN=$(gh api repos/$GITHUB_REPOSITORY/git/ref/heads/main --jq .object.sha)
+          TREE=$(gh api repos/$GITHUB_REPOSITORY/git/commits/$MAIN --jq .tree.sha)
+          BLOB=$(gh api repos/$GITHUB_REPOSITORY/git/blobs -f content="sync $GITHUB_RUN_ID" --jq .sha)
+          NT=$(gh api repos/$GITHUB_REPOSITORY/git/trees -f base_tree=$TREE -f 'tree[][path]=synced.txt' -f 'tree[][mode]=100644' -f 'tree[][type]=blob' -f "tree[][sha]=$BLOB" --jq .sha)
+          NC=$(gh api repos/$GITHUB_REPOSITORY/git/commits -f message=sync -f tree=$NT -f "parents[]=$MAIN" --jq .sha)
+          echo "new commit $NC on main $MAIN"
+          echo "$NC" > nc.txt
+          gh api -i -X PATCH repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH -f sha=$NC -F force=true 2>&1 | grep -E '^HTTP|message' || true
+      - name: b delete the branch and create it again at the new commit
+        continue-on-error: true
+        run: |
+          NC=$(cat nc.txt)
+          gh api -i -X DELETE repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH 2>&1 | grep -E '^HTTP|message' || true
+          gh api -i repos/$GITHUB_REPOSITORY/git/refs -f ref=refs/heads/$BRANCH -f sha=$NC 2>&1 | grep -E '^HTTP|message|"ref"' || true
